@@ -595,11 +595,46 @@ function readLogistics(body){
 }
 
 // ---- text sizing helper (avoids text overflowing its box) ----
-function estimateLines(text, boxWidthInches, fontSizePt, bold){
+// ---- precise text measurement (replaces the old character-count guess) ----
+// Uses an offscreen canvas with the real font to measure actual pixel width,
+// so wrap predictions match what PowerPoint will really render instead of
+// an average-character-width estimate that drifts on long/short words.
+let __measureCanvas = null;
+function measureTextWidthInches(text, fontSizePt, bold, fontFace){
+  if(!__measureCanvas) __measureCanvas = document.createElement('canvas');
+  const ctx = __measureCanvas.getContext('2d');
+  const family = fontFace || 'Arial';
+  // Canvas font uses CSS px; 1pt = 1.333px at 96dpi
+  const pxSize = fontSizePt * (96/72);
+  ctx.font = `${bold ? 'bold ' : ''}${pxSize}px ${family}`;
+  const widthPx = ctx.measureText(text).width;
+  return widthPx / 96; // px -> inches at 96dpi
+}
+
+function estimateLines(text, boxWidthInches, fontSizePt, bold, fontFace){
   if(!text) return 1;
-  const charW = (fontSizePt / 72) * (bold ? 0.62 : 0.54);
-  const charsPerLine = Math.max(1, Math.floor(boxWidthInches / charW));
-  return Math.max(1, Math.ceil(text.length / charsPerLine));
+  const words = text.trim().split(/\s+/);
+  if(words.length === 0) return 1;
+
+  let lines = 1;
+  let currentLine = '';
+  const spaceW = measureTextWidthInches(' ', fontSizePt, bold, fontFace);
+
+  for(const word of words){
+    const wordW = measureTextWidthInches(word, fontSizePt, bold, fontFace);
+    if(currentLine === ''){
+      currentLine = word;
+      continue;
+    }
+    const testW = measureTextWidthInches(currentLine, fontSizePt, bold, fontFace) + spaceW + wordW;
+    if(testW > boxWidthInches){
+      lines += 1;
+      currentLine = word;
+    } else {
+      currentLine += ' ' + word;
+    }
+  }
+  return Math.max(1, lines);
 }
 
 // ---- slide builders ----
@@ -639,7 +674,8 @@ function buildSnapshotSlide(pres, s, destination){
   const innerW = cardW - 0.4;
 
   const cardInfo = s.rows.map(r => {
-    const labelLines = estimateLines(r.label, innerW, 11, true);
+    // labels render uppercase, so measure the uppercase string (it's wider than mixed case)
+    const labelLines = estimateLines(r.label.toUpperCase(), innerW, 11, true);
     const valueLines = estimateLines(r.value, innerW, 13, false);
     const chipH = labelLines * 0.24 + 0.14;
     const valueH = valueLines * 0.26 + 0.15;
@@ -757,7 +793,7 @@ function buildLogisticsSlide(pres, l, destination){
   const innerW = cardW - 0.5;
 
   const cardInfo = l.items.map(item => {
-    const topicLines = estimateLines(item.topic, innerW, 13, true);
+    const topicLines = estimateLines(item.topic.toUpperCase(), innerW, 13, true);
     const answerLines = estimateLines(item.answer, innerW, 13, false);
     const chipH = topicLines * 0.26 + 0.14;
     const answerH = answerLines * 0.26 + 0.2;
