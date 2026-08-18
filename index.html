@@ -175,6 +175,14 @@
     color:var(--charcoal);
   }
   .section-card .section-controls button.danger{color:#B4534B; border-color:#E7C6C3;}
+  .section-card .section-controls button.move-btn{
+    font-weight:bold;
+    padding:5px 9px;
+  }
+  .section-card .section-controls button.move-btn:disabled{
+    opacity:0.3;
+    cursor:default;
+  }
   .file-drop{
     border:2px dashed var(--border);
     border-radius:5px;
@@ -328,12 +336,40 @@ function updateEmptyNote(){
   document.getElementById('empty-note').style.display = sections.length ? 'none' : 'block';
 }
 
+function refreshMoveButtons(){
+  sections.forEach((s, i) => {
+    const up = s.el.querySelector('.move-up');
+    const down = s.el.querySelector('.move-down');
+    if(up) up.disabled = (i === 0);
+    if(down) down.disabled = (i === sections.length - 1);
+  });
+}
+
+function moveSection(id, dir){
+  const idx = sections.findIndex(s => s.id === id);
+  if(idx === -1) return;
+  const swapWith = idx + dir;
+  if(swapWith < 0 || swapWith >= sections.length) return;
+
+  const container = document.getElementById('sections');
+  const a = sections[idx], b = sections[swapWith];
+  if(dir < 0){
+    container.insertBefore(a.el, b.el);
+  } else {
+    container.insertBefore(b.el, a.el);
+  }
+  sections[idx] = b;
+  sections[swapWith] = a;
+  refreshMoveButtons();
+}
+
 function removeSection(id){
   const idx = sections.findIndex(s => s.id === id);
   if(idx === -1) return;
   sections[idx].el.remove();
   sections.splice(idx, 1);
   updateEmptyNote();
+  refreshMoveButtons();
 }
 
 function addSection(type){
@@ -355,6 +391,8 @@ function addSection(type){
     <div class="section-head">
       <span class="tag">${labels[type]}</span>
       <span class="section-controls">
+        <button onclick="moveSection('${id}', -1)" class="move-btn move-up" title="Move up">&uarr;</button>
+        <button onclick="moveSection('${id}', 1)" class="move-btn move-down" title="Move down">&darr;</button>
         <button onclick="removeSection('${id}')" class="danger">Remove section</button>
       </span>
     </div>
@@ -367,6 +405,7 @@ function addSection(type){
   document.getElementById('sections').appendChild(wrap);
   sections.push({id, type, el: wrap});
   updateEmptyNote();
+  refreshMoveButtons();
 }
 
 function buildSectionBody(type, body){
