@@ -219,6 +219,54 @@
   }
   #generate-btn:hover{background:#B87D1E;}
   #status{font-family:Arial, sans-serif; font-size:13px; color:#8A8378;}
+  .map-stage{
+    position:relative;
+    display:inline-block;
+    max-width:100%;
+    margin-top:10px;
+    cursor:crosshair;
+    border:1px solid var(--border);
+    border-radius:4px;
+    overflow:hidden;
+  }
+  .map-stage img{display:block; max-width:100%; max-height:460px;}
+  .map-stage.no-image{display:none;}
+  .map-pin{
+    position:absolute;
+    width:24px; height:24px;
+    border-radius:50%;
+    background:var(--amber);
+    border:2px solid var(--white);
+    color:var(--white);
+    font-family:Arial, sans-serif;
+    font-size:11px;
+    font-weight:bold;
+    display:flex; align-items:center; justify-content:center;
+    transform:translate(-50%,-50%);
+    pointer-events:none;
+    box-shadow:0 1px 3px rgba(0,0,0,0.35);
+  }
+  .map-help{
+    font-family:Arial, sans-serif;
+    font-size:12px;
+    color:#8A8378;
+    margin-top:8px;
+  }
+  .map-help.active{color:var(--amber); font-weight:bold;}
+  .pin-btn{
+    font-family:Arial, sans-serif;
+    font-size:12px;
+    font-weight:bold;
+    background:none;
+    border:1.5px solid var(--charcoal);
+    color:var(--charcoal);
+    border-radius:4px;
+    padding:6px 10px;
+    cursor:pointer;
+    margin-top:10px;
+  }
+  .pin-btn.placing{background:var(--amber); border-color:var(--amber); color:var(--white);}
+  .pin-btn.placed{border-color:var(--amber); color:var(--amber);}
   .empty-note{
     font-family:Arial, sans-serif;
     font-size:13px;
@@ -275,6 +323,7 @@
     <button onclick="addSection('gallery')">+ Photo Gallery</button>
     <button onclick="addSection('itinerary')">+ Itinerary / Route</button>
     <button onclick="addSection('logistics')">+ Logistics Q&amp;A</button>
+    <button onclick="addSection('map')">+ Map</button>
   </div>
 
   <div id="sections"></div>
@@ -384,7 +433,8 @@ function addSection(type){
     area: 'AREA / TOPIC CARD',
     gallery: 'PHOTO GALLERY',
     itinerary: 'ITINERARY / ROUTE',
-    logistics: 'LOGISTICS Q&A'
+    logistics: 'LOGISTICS Q&A',
+    map: 'MAP'
   };
 
   wrap.innerHTML = `
@@ -452,6 +502,25 @@ function buildSectionBody(type, body){
     addItineraryStop(body.querySelector('.add-btn'));
     addItineraryStop(body.querySelector('.add-btn'));
   }
+  else if(type === 'map'){
+    body.innerHTML = `
+      <label>Map Title</label>
+      <input type="text" class="f-title" value="Where It All Is" placeholder="e.g. Route Map, Where We Stayed">
+      <label>Map Image</label>
+      <input type="file" class="f-mapfile" accept="image/*">
+      <div class="map-help">Upload a screenshot (Google Maps, a supplier map or a route map all work). Then add your locations below and pin them.</div>
+      <div class="map-stage no-image">
+        <img class="f-mapimg" alt="Map preview">
+        <div class="map-pins"></div>
+      </div>
+      <div class="map-help map-status"></div>
+      <div class="rows"></div>
+      <button class="add-btn" onclick="addMapLocation(this)">+ Add location</button>
+    `;
+    setupMapSection(body);
+    addMapLocation(body.querySelector('.add-btn'));
+    addMapLocation(body.querySelector('.add-btn'));
+  }
   else if(type === 'logistics'){
     body.innerHTML = `
       <label>Logistics Title</label>
@@ -465,7 +534,207 @@ function buildSectionBody(type, body){
 }
 
 function removeItemBlock(btn){
-  btn.closest('.item-block').remove();
+  const body = btn.closest('.section-body');
+  const block = btn.closest('.item-block');
+  if(body && body._placing === block) body._placing = null;
+  block.remove();
+  if(body && body.querySelector('.map-stage')) renderMapPins(body);
+}
+
+// ---------- MAP SECTION ----------
+
+function setupMapSection(body){
+  body._placing = null;
+  const fileIn = body.querySelector('.f-mapfile');
+  const img = body.querySelector('.f-mapimg');
+  const stage = body.querySelector('.map-stage');
+
+  fileIn.addEventListener('change', function(e){
+    const f = e.target.files[0];
+    if(!f) return;
+    fileToDataUrl(f, (url) => {
+      const probe = new Image();
+      probe.onload = () => {
+        img.src = url;
+        img.dataset.dataurl = url;
+        img.dataset.w = probe.naturalWidth;
+        img.dataset.h = probe.naturalHeight;
+        stage.classList.remove('no-image');
+        renderMapPins(body);
+      };
+      probe.src = url;
+    });
+  });
+
+  stage.addEventListener('click', function(e){
+    const block = body._placing;
+    if(!block) return;
+    const rect = img.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    if(px < 0 || px > 1 || py < 0 || py > 1) return;
+    block.dataset.px = px.toFixed(4);
+    block.dataset.py = py.toFixed(4);
+    body._placing = null;
+    renderMapPins(body);
+  });
+}
+
+function addMapLocation(addBtn){
+  const rows = addBtn.previousElementSibling;
+  const body = addBtn.closest('.section-body');
+  const div = document.createElement('div');
+  div.className = 'item-block f-map-loc';
+  div.innerHTML = `
+    <button class="remove" onclick="removeItemBlock(this)">Remove</button>
+    <div class="row2">
+      <div><label>Location</label><input type="text" class="k-name" placeholder="e.g. Victoria Falls"></div>
+      <div><label>Short Note (optional)</label><input type="text" class="k-note" placeholder="e.g. 2 nights, Victoria Falls Hotel"></div>
+    </div>
+    <button type="button" class="pin-btn">Place pin on map</button>
+  `;
+  div.querySelector('.k-name').addEventListener('input', () => renderMapPins(body));
+  div.querySelector('.pin-btn').addEventListener('click', () => {
+    const img = body.querySelector('.f-mapimg');
+    if(!img.dataset.dataurl){
+      body.querySelector('.map-status').textContent = 'Upload the map image first, then place your pins.';
+      return;
+    }
+    body._placing = (body._placing === div) ? null : div;
+    renderMapPins(body);
+  });
+  rows.appendChild(div);
+  renderMapPins(body);
+}
+
+// Numbering: only locations with a name or a pin count, so the preview
+// numbers always match the numbers on the finished slide.
+function mapLocationsInOrder(body){
+  return [...body.querySelectorAll('.f-map-loc')].filter(b =>
+    b.querySelector('.k-name').value.trim() || b.dataset.px !== undefined
+  );
+}
+
+function renderMapPins(body){
+  const pinsWrap = body.querySelector('.map-pins');
+  const status = body.querySelector('.map-status');
+  if(!pinsWrap) return;
+  pinsWrap.innerHTML = '';
+  const counted = mapLocationsInOrder(body);
+
+  body.querySelectorAll('.f-map-loc').forEach(b => {
+    const btn = b.querySelector('.pin-btn');
+    const n = counted.indexOf(b) + 1;
+    btn.classList.remove('placing', 'placed');
+    if(body._placing === b){
+      btn.classList.add('placing');
+      btn.textContent = 'Now click the map (click here to cancel)';
+    } else if(b.dataset.px !== undefined){
+      btn.classList.add('placed');
+      btn.textContent = (n ? 'Pin ' + n + ' placed' : 'Pin placed') + ', click to move';
+    } else {
+      btn.textContent = 'Place pin on map';
+    }
+  });
+
+  counted.forEach((b, i) => {
+    if(b.dataset.px === undefined) return;
+    const pin = document.createElement('div');
+    pin.className = 'map-pin';
+    pin.style.left = (parseFloat(b.dataset.px) * 100) + '%';
+    pin.style.top = (parseFloat(b.dataset.py) * 100) + '%';
+    pin.textContent = String(i + 1);
+    pinsWrap.appendChild(pin);
+  });
+
+  if(body._placing){
+    status.textContent = 'Click the spot on the map for this location.';
+    status.classList.add('active');
+  } else {
+    status.textContent = '';
+    status.classList.remove('active');
+  }
+}
+
+function readMap(body){
+  const title = body.querySelector('.f-title').value || 'Map';
+  const img = body.querySelector('.f-mapimg');
+  const locations = mapLocationsInOrder(body).map(b => ({
+    name: b.querySelector('.k-name').value.trim(),
+    note: b.querySelector('.k-note').value.trim(),
+    px: b.dataset.px !== undefined ? parseFloat(b.dataset.px) : null,
+    py: b.dataset.py !== undefined ? parseFloat(b.dataset.py) : null
+  }));
+  return {
+    title,
+    dataurl: img.dataset.dataurl || null,
+    imgW: parseFloat(img.dataset.w) || 0,
+    imgH: parseFloat(img.dataset.h) || 0,
+    locations
+  };
+}
+
+function buildMapSlide(pres, m, destination){
+  const slide = pres.addSlide();
+  slide.background = { color: BRAND.white };
+  slide.addShape('rect', { x:0, y:0, w:13.33, h:0.15, fill:{color:BRAND.amber} });
+  slide.addText(m.title, { x:0.5, y:0.5, w:12.3, h:0.7, fontFace:BRAND.headingFont, fontSize:26, bold:true, color:BRAND.charcoal });
+
+  const hasKey = m.locations.length > 0;
+  // Map box: left side when there is a key, full width when there isn't
+  const boxX = 0.5, boxY = 1.4, boxH = 5.45;
+  const boxW = hasKey ? 8.1 : 12.3;
+
+  // Fit the image inside the box without cropping, so pins land exactly where they were placed
+  let mx = boxX, my = boxY, mw = boxW, mh = boxH;
+  if(m.dataurl && m.imgW && m.imgH){
+    const imgAspect = m.imgW / m.imgH;
+    if(imgAspect > boxW / boxH){ mw = boxW; mh = boxW / imgAspect; }
+    else { mh = boxH; mw = boxH * imgAspect; }
+    mx = boxX + (boxW - mw) / 2;
+    my = boxY + (boxH - mh) / 2;
+    slide.addImage({ data:m.dataurl, x:mx, y:my, w:mw, h:mh });
+    slide.addShape('rect', { x:mx, y:my, w:mw, h:mh, line:{color:'E4E0DA', width:1} });
+  } else {
+    slide.addShape('rect', { x:boxX, y:boxY, w:boxW, h:boxH, fill:{color:'E4E0DA'} });
+    slide.addText('Map image not added', { x:boxX, y:boxY, w:boxW, h:boxH, fontFace:BRAND.bodyFont, fontSize:13, color:'8A8378', align:'center', valign:'middle' });
+  }
+
+  // Pins
+  const pinD = 0.36;
+  m.locations.forEach((loc, i) => {
+    if(loc.px === null || !m.dataurl) return;
+    const cx = mx + loc.px * mw;
+    const cy = my + loc.py * mh;
+    slide.addShape('ellipse', { x:cx - pinD/2, y:cy - pinD/2, w:pinD, h:pinD, fill:{color:BRAND.amber}, line:{color:BRAND.white, width:1.5},
+      shadow:{ type:'outer', color:'000000', opacity:0.35, blur:3, offset:1, angle:90 } });
+    slide.addText(String(i+1), { x:cx - pinD/2, y:cy - pinD/2, w:pinD, h:pinD, fontFace:BRAND.bodyFont, fontSize:11, bold:true, color:BRAND.white, align:'center', valign:'middle', margin:0 });
+  });
+
+  // Key
+  if(hasKey){
+    const keyX = 8.9, keyW = 3.95, textX = keyX + 0.5, textW = keyW - 0.5;
+    const many = m.locations.length > 7;
+    const nameSize = many ? 11 : 13, noteSize = many ? 9.5 : 11;
+    const lineH = many ? 0.21 : 0.25;
+
+    slide.addText('KEY', { x:keyX, y:1.4, w:keyW, h:0.3, fontFace:BRAND.bodyFont, fontSize:11, bold:true, color:BRAND.amber });
+    let y = 1.85;
+    m.locations.forEach((loc, i) => {
+      const nameLines = estimateLines(loc.name || ' ', textW, nameSize, true);
+      const noteLines = loc.note ? estimateLines(loc.note, textW, noteSize, false) : 0;
+      const nameH = nameLines * lineH + 0.04;
+      const noteH = noteLines ? noteLines * (lineH * 0.88) + 0.04 : 0;
+      slide.addShape('ellipse', { x:keyX, y:y, w:0.32, h:0.32, fill:{color:BRAND.charcoal} });
+      slide.addText(String(i+1), { x:keyX, y:y, w:0.32, h:0.32, fontFace:BRAND.bodyFont, fontSize:10, bold:true, color:BRAND.white, align:'center', valign:'middle', margin:0 });
+      slide.addText(loc.name, { x:textX, y:y - 0.02, w:textW, h:nameH, fontFace:BRAND.bodyFont, fontSize:nameSize, bold:true, color:BRAND.charcoal, valign:'top', wrap:true, margin:0 });
+      if(loc.note){
+        slide.addText(loc.note, { x:textX, y:y - 0.02 + nameH, w:textW, h:noteH, fontFace:BRAND.bodyFont, fontSize:noteSize, color:'8A8378', valign:'top', wrap:true, margin:0 });
+      }
+      y += Math.max(0.32, nameH + noteH) + (many ? 0.12 : 0.2);
+    });
+  }
+  footer(slide, destination);
 }
 
 function addSnapshotRow(addBtn){
@@ -585,6 +854,7 @@ function generateDeck(){
     else if(s.type === 'gallery') buildGallerySlides(pres, readGallery(body), destination);
     else if(s.type === 'itinerary') buildItinerarySlide(pres, readItinerary(body), destination);
     else if(s.type === 'logistics') buildLogisticsSlide(pres, readLogistics(body), destination);
+    else if(s.type === 'map') buildMapSlide(pres, readMap(body), destination);
   });
 
   const filename = (destination || 'Grosvenor_Training_Deck').replace(/[^a-z0-9]+/gi, '_') + '.pptx';
@@ -675,7 +945,7 @@ function estimateLines(text, boxWidthInches, fontSizePt, bold, fontFace){
   if(words.length === 0) return 1;
 
   // Shrink the usable width slightly so wrap decisions match PowerPoint's
-  // renderer, which kerns a bit differently than canvas — without this,
+  // renderer, which kerns a bit differently than canvas; without this,
   // text sizes exactly to the edge with no breathing room.
   const safeWidth = boxWidthInches * 0.92;
 
