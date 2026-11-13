@@ -1009,8 +1009,8 @@ function buildSnapshotSlide(pres, s, destination){
 
   const cardInfo = s.rows.map(r => {
     // labels render uppercase, so measure the uppercase string (it's wider than mixed case)
-    const labelLines = estimateLines(r.label.toUpperCase(), innerW, 11, true);
-    const valueLines = estimateLines(r.value, innerW, 13, false);
+    const labelLines = estimateLines(r.label.toUpperCase(), innerW - 0.3, 11, true);
+    const valueLines = estimateLines(r.value, innerW - 0.3, 13, false);
     const chipH = labelLines * 0.24 + 0.18;
     const valueH = valueLines * 0.26 + 0.15;
     return { chipH, valueH, cardH: chipH + valueH + 0.35 };
@@ -1038,8 +1038,9 @@ function buildSnapshotSlide(pres, s, destination){
     slide.addShape('roundRect', { x, y, w:cardW, h:rowHeights[row], fill:{color:BRAND.white}, line:{color:'E4E0DA', width:1}, rectRadius:0.06,
       shadow:{ type:'outer', color:'3D3935', opacity:0.12, blur:6, offset:2, angle:90 } });
     slide.addShape('roundRect', { x:x+0.15, y:y+0.15, w:innerW, h:info.chipH, fill:{color:accent}, rectRadius:0.04 });
-    slide.addText(r.label.toUpperCase(), { x:x+0.15, y:y+0.15, w:innerW, h:info.chipH, fontFace:BRAND.bodyFont, fontSize:11, bold:true, color:BRAND.white, valign:'middle', margin:[4,10,4,12], wrap:true });
-    slide.addText(r.value, { x:x+0.2, y:y+0.15+info.chipH+0.1, w:innerW-0.1, h:info.valueH, fontFace:BRAND.bodyFont, fontSize:13, color:BRAND.charcoal, valign:'top', wrap:true });
+    // Text is inset by position with margin:0 (PowerPoint/LibreOffice ignore array margins unevenly), and the value lines up with the label
+    slide.addText(r.label.toUpperCase(), { x:x+0.3, y:y+0.15, w:innerW-0.3, h:info.chipH, fontFace:BRAND.bodyFont, fontSize:11, bold:true, color:BRAND.white, valign:'middle', margin:0, wrap:true });
+    slide.addText(r.value, { x:x+0.3, y:y+0.15+info.chipH+0.12, w:innerW-0.3, margin:0, h:info.valueH, fontFace:BRAND.bodyFont, fontSize:13, color:BRAND.charcoal, valign:'top', wrap:true });
   });
   footer(slide, destination);
 }
@@ -1094,7 +1095,7 @@ function buildGallerySlides(pres, g, destination){
       }
       if(p.caption){
         slide.addShape('rect', { x, y:y+h-0.42, w, h:0.42, fill:{color:BRAND.charcoal}, line:{width:0} });
-        slide.addText(p.caption, { x:x+0.1, y:y+h-0.42, w:w-0.2, h:0.42, fontFace:BRAND.bodyFont, fontSize:11, bold:true, color:BRAND.white, valign:'middle', align:'left' });
+        slide.addText(p.caption, { x:x+0.15, y:y+h-0.42, w:w-0.3, h:0.42, margin:0, fontFace:BRAND.bodyFont, fontSize:11, bold:true, color:BRAND.white, valign:'middle', align:'left' });
       }
     });
     footer(slide, destination);
@@ -1134,8 +1135,8 @@ function buildLogisticsSlide(pres, l, destination){
   const innerW = cardW - 0.5;
 
   const cardInfo = l.items.map(item => {
-    const topicLines = estimateLines(item.topic.toUpperCase(), innerW, 13, true);
-    const answerLines = estimateLines(item.answer, innerW, 13, false);
+    const topicLines = estimateLines(item.topic.toUpperCase(), innerW - 0.3, 13, true);
+    const answerLines = estimateLines(item.answer, innerW - 0.3, 13, false);
     const chipH = topicLines * 0.26 + 0.18;
     const answerH = answerLines * 0.26 + 0.2;
     return { chipH, answerH, cardH: chipH + answerH + 0.4 };
@@ -1163,8 +1164,8 @@ function buildLogisticsSlide(pres, l, destination){
     slide.addShape('roundRect', { x, y, w:cardW, h:rowHeights[row], fill:{color:BRAND.white}, line:{color:'E4E0DA', width:1}, rectRadius:0.06,
       shadow:{ type:'outer', color:'3D3935', opacity:0.12, blur:6, offset:2, angle:90 } });
     slide.addShape('roundRect', { x:x+0.2, y:y+0.2, w:innerW, h:info.chipH, fill:{color:accent}, rectRadius:0.04 });
-    slide.addText(item.topic.toUpperCase(), { x:x+0.2, y:y+0.2, w:innerW, h:info.chipH, fontFace:BRAND.bodyFont, fontSize:13, bold:true, color:BRAND.white, valign:'middle', margin:[4,10,4,12], wrap:true });
-    slide.addText(item.answer, { x:x+0.25, y:y+0.2+info.chipH+0.15, w:innerW-0.1, h:info.answerH, fontFace:BRAND.bodyFont, fontSize:12, color:BRAND.charcoal, valign:'top', wrap:true });
+    slide.addText(item.topic.toUpperCase(), { x:x+0.35, y:y+0.2, w:innerW-0.3, h:info.chipH, fontFace:BRAND.bodyFont, fontSize:13, bold:true, color:BRAND.white, valign:'middle', margin:0, wrap:true });
+    slide.addText(item.answer, { x:x+0.35, y:y+0.2+info.chipH+0.15, w:innerW-0.3, margin:0, h:info.answerH, fontFace:BRAND.bodyFont, fontSize:12, color:BRAND.charcoal, valign:'top', wrap:true });
   });
   footer(slide, destination);
 }
